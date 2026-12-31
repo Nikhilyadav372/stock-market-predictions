@@ -21,7 +21,7 @@ export const BacktestPage: React.FC = () => {
     modelsApi.list(selectedSymbol).then(({ data }) => {
       const ready = data.filter((m: any) => m.has_artifact)
       setModels(ready)
-      if (ready.length > 0) setSelectedModel(ready[0].id)
+      setSelectedModel(ready.length > 0 ? ready[0].id : '')
     }).catch(() => {})
   }, [selectedSymbol])
 
