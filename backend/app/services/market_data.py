@@ -62,10 +62,54 @@ _DEFAULT_FX_TO_INR: dict[str, float] = {
 }
 
 
+_SYMBOL_SEARCH_CACHE: dict[str, str] = {}
+
+
+def search_indian_or_global_symbol(query: str) -> Optional[str]:
+    """Resolve a company name or partial ticker (e.g. 'YES BANK') to an exact ticker (preferring .NS/.BO)."""
+    q = query.strip()
+    if not q:
+        return None
+    key = q.upper()
+    if key in _SYMBOL_SEARCH_CACHE:
+        return _SYMBOL_SEARCH_CACHE[key]
+
+    try:
+        import requests
+        url = "https://query1.finance.yahoo.com/v1/finance/search"
+        res = requests.get(
+            url,
+            params={"q": q, "quotesCount": 8, "newsCount": 0},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=6,
+        )
+        quotes = [
+            item for item in res.json().get("quotes", [])
+            if item.get("quoteType") == "EQUITY" and item.get("symbol")
+        ]
+        if quotes:
+            # Prefer NSE (.NS), then BSE (.BO), then first equity match
+            ns = [item["symbol"] for item in quotes if item["symbol"].endswith(".NS")]
+            bo = [item["symbol"] for item in quotes if item["symbol"].endswith(".BO")]
+            best = (ns[0] if ns else bo[0] if bo else quotes[0]["symbol"]).upper()
+            _SYMBOL_SEARCH_CACHE[key] = best
+            return best
+    except Exception as exc:
+        logger.warning("Yahoo symbol search failed", query=q, error=str(exc))
+    return None
+
+
 def resolve_symbol(symbol: str) -> str:
-    """Normalize symbol and resolve known Indian ticker aliases."""
+    """Normalize symbol and resolve known Indian ticker aliases or company names."""
     sym = symbol.strip().upper()
-    return INDIAN_TICKER_ALIASES.get(sym, sym)
+    if sym in INDIAN_TICKER_ALIASES:
+        return INDIAN_TICKER_ALIASES[sym]
+    # If user typed a company name with spaces (e.g. "YES BANK"), resolve via search API
+    if " " in sym:
+        found = search_indian_or_global_symbol(sym)
+        if found:
+            return found
+    return sym
 
 
 def get_inr_exchange_rate(from_currency: str) -> float:

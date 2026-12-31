@@ -25,14 +25,25 @@ export const StockSelector: React.FC = () => {
 
   const handleSearch = async (q: string) => {
     setQuery(q)
-    if (q.length < 1) { setResults([]); return }
+    if (q.trim().length < 1) { setResults([]); return }
     try {
-      const { data } = await stocksApi.list()
-      const filtered = data.filter((s: any) =>
+      const [{ data: localList }, { data: liveMatches }] = await Promise.all([
+        stocksApi.list(),
+        q.trim().length >= 2 ? stocksApi.search(q.trim()) : Promise.resolve({ data: [] }),
+      ])
+      const filteredLocal = localList.filter((s: any) =>
         s.symbol.toLowerCase().includes(q.toLowerCase()) ||
         (s.name || '').toLowerCase().includes(q.toLowerCase())
       )
-      setResults(filtered.slice(0, 8))
+      const merged = [...filteredLocal]
+      const seen = new Set(merged.map((m) => m.symbol))
+      for (const item of liveMatches || []) {
+        if (!seen.has(item.symbol)) {
+          merged.push(item)
+          seen.add(item.symbol)
+        }
+      }
+      setResults(merged.slice(0, 8))
     } catch { setResults([]) }
   }
 

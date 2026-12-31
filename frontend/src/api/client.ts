@@ -28,6 +28,7 @@ api.interceptors.response.use(
 
 export const stocksApi = {
   list: () => api.get<any[]>('/api/stocks'),
+  search: (q: string) => api.get<any[]>('/api/stocks/search', { params: { q } }),
   get: (symbol: string) => api.get<any>(`/api/stocks/${symbol}`),
   history: (symbol: string, startDate?: string, endDate?: string) =>
     api.get<any>(`/api/stocks/${symbol}/history`, {

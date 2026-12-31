@@ -84,6 +84,33 @@ def list_stocks(db: Session = Depends(get_db)):
     return tracked + extras
 
 
+@router.get("/stocks/search", response_model=list[dict])
+def search_stocks(q: str = Query(..., min_length=1)):
+    """Live Yahoo Finance ticker search (prioritizing NSE/BSE Indian stocks)."""
+    try:
+        import requests
+        res = requests.get(
+            "https://query1.finance.yahoo.com/v1/finance/search",
+            params={"q": q.strip(), "quotesCount": 10, "newsCount": 0},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=6,
+        )
+        quotes = [
+            {
+                "symbol": item["symbol"],
+                "name": item.get("shortname") or item.get("longname") or item["symbol"],
+                "exchange": item.get("exchDisp") or item.get("exchange"),
+            }
+            for item in res.json().get("quotes", [])
+            if item.get("quoteType") == "EQUITY" and item.get("symbol")
+        ]
+        # Sort .NS and .BO stocks first
+        quotes.sort(key=lambda x: (0 if x["symbol"].endswith(".NS") else 1 if x["symbol"].endswith(".BO") else 2))
+        return quotes[:8]
+    except Exception:
+        return []
+
+
 @router.get("/stocks/{symbol}")
 def get_stock(symbol: str, db: Session = Depends(get_db)):
     symbol = resolve_symbol(symbol)
