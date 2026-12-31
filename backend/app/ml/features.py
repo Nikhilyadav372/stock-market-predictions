@@ -136,9 +136,9 @@ def build_features(df: pd.DataFrame, include_sentiment: bool = False) -> pd.Data
         f[f"return_lag_{lag}"] = f["daily_return"].shift(lag)
 
     # ── Volume Features ───────────────────────────────────────────────────────
-    f["volume_change"] = df["Volume"].pct_change()
+    f["volume_change"] = df["Volume"].pct_change().replace([np.inf, -np.inf], 0.0)
     f["volume_sma_20"] = df["Volume"].rolling(20).mean()
-    f["volume_ratio"] = df["Volume"] / f["volume_sma_20"]
+    f["volume_ratio"] = (df["Volume"] / f["volume_sma_20"].replace(0, np.nan)).replace([np.inf, -np.inf], 0.0).fillna(1.0)
 
     # ── Price Position ────────────────────────────────────────────────────────
     f["high_low_range"] = (df["High"] - df["Low"]) / df["Close"]
@@ -168,8 +168,10 @@ def build_features(df: pd.DataFrame, include_sentiment: bool = False) -> pd.Data
         (f["target_close"] > df["Close"]).astype(float),
     )
 
-    # Drop the first rows where rolling features are not yet available
-    f = f.dropna(subset=[c for c in f.columns if c not in ("target_close", "target_return", "target_direction")])
+    # Sanitize any remaining infinities and drop initial rolling-window NaN rows
+    feature_only_cols = [c for c in f.columns if c not in ("target_close", "target_return", "target_direction")]
+    f[feature_only_cols] = f[feature_only_cols].replace([np.inf, -np.inf], np.nan)
+    f = f.dropna(subset=feature_only_cols)
 
     return f
 
