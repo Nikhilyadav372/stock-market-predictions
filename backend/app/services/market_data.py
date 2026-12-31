@@ -551,23 +551,26 @@ class MarketDataService:
         symbol = resolve_symbol(symbol)
         logger.info("Fetching market data", symbol=symbol, start=str(start), end=str(end))
 
-        # Check for cached INR data
+        # Check for cached INR data (60s TTL when querying up to today so live prices stay fresh)
         cache_path = settings.raw_data_dir / f"{symbol}_INR.csv"
         if cache_path.exists():
-            cached_df = pd.read_csv(cache_path, index_col="Date")
-            cached_df.index = _safe_to_datetime_index(cached_df.index)
-            # Drop NaT rows — newer yfinance/pandas can produce them after tz_localize(None)
-            cached_df = cached_df[cached_df.index.notna()]
-            if cached_df.empty:
-                cache_path.unlink(missing_ok=True)  # corrupt cache — delete and re-fetch
-            else:
-                cached_start = cached_df.index.date.min()
-                cached_end = cached_df.index.date.max()
+            cache_age_sec = time.time() - cache_path.stat().st_mtime
+            is_live_query = end >= date.today()
+            if not is_live_query or cache_age_sec < 60:
+                cached_df = pd.read_csv(cache_path, index_col="Date")
+                cached_df.index = _safe_to_datetime_index(cached_df.index)
+                # Drop NaT rows — newer yfinance/pandas can produce them after tz_localize(None)
+                cached_df = cached_df[cached_df.index.notna()]
+                if cached_df.empty:
+                    cache_path.unlink(missing_ok=True)  # corrupt cache — delete and re-fetch
+                else:
+                    cached_start = cached_df.index.date.min()
+                    cached_end = cached_df.index.date.max()
 
-                if cached_start <= start and cached_end >= (end - timedelta(days=3)):
-                    logger.info("Cache hit — returning from disk (INR)", symbol=symbol)
-                    mask = (cached_df.index.date >= start) & (cached_df.index.date <= end)
-                    return cached_df[mask], False
+                    if cached_start <= start and cached_end >= (end - timedelta(days=3)):
+                        logger.info("Cache hit — returning from disk (INR)", symbol=symbol)
+                        mask = (cached_df.index.date >= start) & (cached_df.index.date <= end)
+                        return cached_df[mask], False
 
         # Try configured provider (and .NS fallback for bare Indian symbols)
         try:

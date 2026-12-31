@@ -152,9 +152,9 @@ def get_price_history(
     if start_date is None:
         start_date = end_date - timedelta(days=365)
 
-    # Try DB first only if stored in INR and reasonably up-to-date
+    # Try DB first only for purely historical queries (live queries use 60s market cache)
     stock = db.query(Stock).filter(Stock.symbol == symbol).first()
-    if stock and stock.currency == "INR":
+    if stock and stock.currency == "INR" and end_date < date.today():
         prices = (
             db.query(HistoricalPrice)
             .filter(
