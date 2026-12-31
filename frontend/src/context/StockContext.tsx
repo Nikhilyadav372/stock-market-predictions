@@ -6,12 +6,12 @@ interface StockContextType {
 }
 
 const StockContext = createContext<StockContextType>({
-  selectedSymbol: 'AAPL',
+  selectedSymbol: 'RELIANCE.NS',
   setSelectedSymbol: () => {},
 })
 
 export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [selectedSymbol, setSelectedSymbol] = useState('AAPL')
+  const [selectedSymbol, setSelectedSymbol] = useState('RELIANCE.NS')
   return (
     <StockContext.Provider value={{ selectedSymbol, setSelectedSymbol }}>
       {children}

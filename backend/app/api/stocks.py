@@ -18,7 +18,7 @@ from app.schemas import (
     PricePoint,
     StockResponse,
 )
-from app.services.market_data import MarketDataService
+from app.services.market_data import MarketDataService, resolve_symbol
 from app.ml.features import (
     build_features,
     compute_bollinger_bands,
@@ -35,16 +35,20 @@ router = APIRouter(prefix="/api", tags=["stocks"])
 _market_svc = MarketDataService()
 
 POPULAR_STOCKS = [
+    {"symbol": "RELIANCE.NS", "name": "Reliance Industries Ltd."},
+    {"symbol": "TCS.NS", "name": "Tata Consultancy Services"},
+    {"symbol": "HDFCBANK.NS", "name": "HDFC Bank Ltd."},
+    {"symbol": "INFY.NS", "name": "Infosys Ltd."},
+    {"symbol": "ICICIBANK.NS", "name": "ICICI Bank Ltd."},
+    {"symbol": "SBIN.NS", "name": "State Bank of India"},
+    {"symbol": "TMPV.NS", "name": "Tata Motors Passenger Vehicles"},
+    {"symbol": "ITC.NS", "name": "ITC Ltd."},
+    {"symbol": "BHARTIARTL.NS", "name": "Bharti Airtel Ltd."},
     {"symbol": "AAPL", "name": "Apple Inc."},
     {"symbol": "MSFT", "name": "Microsoft Corp."},
     {"symbol": "GOOGL", "name": "Alphabet Inc."},
-    {"symbol": "AMZN", "name": "Amazon.com Inc."},
-    {"symbol": "TSLA", "name": "Tesla Inc."},
     {"symbol": "NVDA", "name": "NVIDIA Corp."},
-    {"symbol": "META", "name": "Meta Platforms"},
-    {"symbol": "JPM", "name": "JPMorgan Chase"},
-    {"symbol": "BRK-B", "name": "Berkshire Hathaway"},
-    {"symbol": "V", "name": "Visa Inc."},
+    {"symbol": "TSLA", "name": "Tesla Inc."},
 ]
 
 
@@ -82,7 +86,7 @@ def list_stocks(db: Session = Depends(get_db)):
 
 @router.get("/stocks/{symbol}")
 def get_stock(symbol: str, db: Session = Depends(get_db)):
-    symbol = symbol.upper()
+    symbol = resolve_symbol(symbol)
     stock = db.query(Stock).filter(Stock.symbol == symbol).first()
 
     info = _market_svc.get_stock_info(symbol)
@@ -97,12 +101,13 @@ def get_stock(symbol: str, db: Session = Depends(get_db)):
             "sector": stock.sector or info.get("sector"),
             "industry": stock.industry or info.get("industry"),
             "market_cap": stock.market_cap or info.get("market_cap"),
-            "currency": stock.currency,
+            "currency": "INR",
             "exchange": stock.exchange or info.get("exchange"),
         }
     return {
         "symbol": symbol,
         **info,
+        "currency": "INR",
         "tracked": False,
     }
 
@@ -114,15 +119,15 @@ def get_price_history(
     end_date: Optional[date] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    symbol = symbol.upper()
+    symbol = resolve_symbol(symbol)
     if end_date is None:
         end_date = date.today()
     if start_date is None:
         start_date = end_date - timedelta(days=365)
 
-    # Try DB first
+    # Try DB first only if stored in INR and reasonably up-to-date
     stock = db.query(Stock).filter(Stock.symbol == symbol).first()
-    if stock:
+    if stock and stock.currency == "INR":
         prices = (
             db.query(HistoricalPrice)
             .filter(
@@ -133,7 +138,7 @@ def get_price_history(
             .order_by(HistoricalPrice.date)
             .all()
         )
-        if prices:
+        if prices and prices[-1].date >= (end_date - timedelta(days=4)):
             return PriceHistoryResponse(
                 symbol=symbol,
                 prices=[
@@ -187,7 +192,7 @@ def get_indicators(
     end_date: Optional[date] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    symbol = symbol.upper()
+    symbol = resolve_symbol(symbol)
     if end_date is None:
         end_date = date.today()
     if start_date is None:
@@ -232,14 +237,14 @@ def get_indicators(
 @router.post("/data/refresh", response_model=DataRefreshResponse)
 def refresh_data(req: DataRefreshRequest, db: Session = Depends(get_db)):
     """Download / update historical market data for a symbol."""
-    symbol = req.symbol.upper()
+    symbol = resolve_symbol(req.symbol)
     start = req.start_date or (date.today() - timedelta(days=5 * 365))
     end = req.end_date or date.today()
 
     # Clear cache if force refresh
     if req.force:
         from app.config import get_settings as gs
-        cache_path = gs().raw_data_dir / f"{symbol}.csv"
+        cache_path = gs().raw_data_dir / f"{symbol}_INR.csv"
         if cache_path.exists():
             cache_path.unlink()
             logger.info("Cache cleared for force refresh", symbol=symbol)
@@ -259,10 +264,15 @@ def refresh_data(req: DataRefreshRequest, db: Session = Depends(get_db)):
             sector=info.get("sector"),
             industry=info.get("industry"),
             market_cap=info.get("market_cap"),
-            currency=info.get("currency", "USD"),
+            currency="INR",
             exchange=info.get("exchange"),
         )
         db.add(stock)
+        db.flush()
+    elif stock.currency != "INR":
+        # Clear old non-INR prices before inserting INR prices
+        db.query(HistoricalPrice).filter(HistoricalPrice.stock_id == stock.id).delete()
+        stock.currency = "INR"
         db.flush()
 
     # Upsert prices

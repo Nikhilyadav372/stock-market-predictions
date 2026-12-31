@@ -15,7 +15,7 @@ class StockBase(BaseModel):
     name: Optional[str] = None
     sector: Optional[str] = None
     industry: Optional[str] = None
-    currency: str = "USD"
+    currency: str = "INR"
     exchange: Optional[str] = None
 
 

@@ -363,8 +363,8 @@ export const ForecastPage: React.FC = () => {
                   <LineChart data={forecast.forecast}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" />
                     <XAxis dataKey="period" tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={(v) => `Day +${v}`} />
-                    <YAxis tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={(v) => `$${v?.toFixed(0)}`} width={65} />
-                    <Tooltip formatter={(v: any) => `$${v?.toFixed(4)}`} contentStyle={{ background: '#0f0f1a', border: '1px solid rgba(99,102,241,0.3)', borderRadius: 8, color: '#e2e8f0' }} />
+                    <YAxis tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={(v) => `₹${v?.toFixed(0)}`} width={65} />
+                    <Tooltip formatter={(v: any) => `₹${v?.toFixed(2)}`} contentStyle={{ background: '#0f0f1a', border: '1px solid rgba(99,102,241,0.3)', borderRadius: 8, color: '#e2e8f0' }} />
                     <Legend />
                     <Line type="monotone" dataKey="value" stroke="#6366f1" strokeWidth={2} dot={{ fill: '#6366f1', r: 5 }} name="Forecast" />
                     <Line type="monotone" dataKey="upper_bound" stroke="#22c55e" strokeWidth={1} strokeDasharray="4 2" dot={false} name="Upper Bound" />

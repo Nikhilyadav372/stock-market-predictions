@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine
 } from 'recharts'
-import { TrendingUp, TrendingDown, DollarSign, Activity, BarChart2, Target } from 'lucide-react'
+import { TrendingUp, TrendingDown, IndianRupee, Activity, BarChart2, Target } from 'lucide-react'
 import { stocksApi } from '../api/client'
 import { useStock } from '../context/StockContext'
 import { MetricCard, ErrorState, Disclaimer, SampleDataNotice } from '../components/ui'
@@ -14,10 +14,10 @@ const CustomTooltip = ({ active, payload, label }: any) => {
       <div style={{ background: '#0f0f1a', border: '1px solid rgba(99,102,241,0.3)', borderRadius: 10, padding: '10px 14px' }}>
         <p style={{ color: '#64748b', fontSize: 11, marginBottom: 4 }}>{label}</p>
         <p style={{ color: '#818cf8', fontWeight: 700, fontSize: 16 }}>
-          ${payload[0]?.value?.toFixed(2)}
+          ₹{payload[0]?.value?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </p>
         {payload[1] && (
-          <p style={{ color: '#a78bfa', fontSize: 12 }}>SMA20: ${payload[1]?.value?.toFixed(2)}</p>
+          <p style={{ color: '#a78bfa', fontSize: 12 }}>SMA20: ₹{payload[1]?.value?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
         )}
       </div>
     )
@@ -97,15 +97,15 @@ export const Dashboard: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 16 }}>
         <MetricCard
           label="Latest Close"
-          value={latest ? `$${latest.close?.toFixed(2)}` : '—'}
+          value={latest ? `₹${latest.close?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
           change={dailyChange ?? undefined}
-          icon={<DollarSign size={16} style={{ color: '#818cf8' }} />}
+          icon={<IndianRupee size={16} style={{ color: '#818cf8' }} />}
           loading={loading}
         />
         <MetricCard
           label="Daily Change"
           value={dailyChange !== null ? `${dailyChange >= 0 ? '+' : ''}${dailyChange?.toFixed(2)}%` : '—'}
-          sub={prev ? `vs $${prev.close?.toFixed(2)}` : undefined}
+          sub={prev ? `vs ₹${prev.close?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : undefined}
           icon={dailyChange !== null && dailyChange >= 0
             ? <TrendingUp size={16} style={{ color: '#22c55e' }} />
             : <TrendingDown size={16} style={{ color: '#ef4444' }} />}
@@ -121,14 +121,14 @@ export const Dashboard: React.FC = () => {
         />
         <MetricCard
           label="52W High"
-          value={weekHigh ? `$${weekHigh?.toFixed(2)}` : '—'}
+          value={weekHigh ? `₹${weekHigh?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
           icon={<Activity size={16} style={{ color: '#22c55e' }} />}
           loading={loading}
           color="#22c55e"
         />
         <MetricCard
           label="52W Low"
-          value={weekLow ? `$${weekLow?.toFixed(2)}` : '—'}
+          value={weekLow ? `₹${weekLow?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
           icon={<Target size={16} style={{ color: '#ef4444' }} />}
           loading={loading}
           color="#ef4444"
@@ -179,7 +179,7 @@ export const Dashboard: React.FC = () => {
                     tick={{ fill: '#64748b', fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(v) => `$${v}`}
+                    tickFormatter={(v) => `₹${v}`}
                     width={60}
                   />
                   <Tooltip content={<CustomTooltip />} />

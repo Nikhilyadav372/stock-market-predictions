@@ -165,7 +165,7 @@ export const BacktestPage: React.FC = () => {
 
               {/* Equity Curve */}
               <div className="glass-card" style={{ padding: 24 }}>
-                <p style={{ fontWeight: 700, color: '#e2e8f0', marginBottom: 16 }}>Equity Curve (Starting Capital: $10,000)</p>
+                <p style={{ fontWeight: 700, color: '#e2e8f0', marginBottom: 16 }}>Equity Curve (Starting Capital: ₹10,000)</p>
                 <ResponsiveContainer width="100%" height={280}>
                   <AreaChart data={result.equity_curve}>
                     <defs>
@@ -176,9 +176,9 @@ export const BacktestPage: React.FC = () => {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" />
                     <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} interval="preserveStartEnd" />
-                    <YAxis tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={(v) => `$${v.toLocaleString()}`} width={70} />
+                    <YAxis tick={{ fill: '#64748b', fontSize: 11 }} tickFormatter={(v) => `₹${v.toLocaleString('en-IN')}`} width={75} />
                     <Tooltip
-                      formatter={(v: any) => `$${v?.toLocaleString()}`}
+                      formatter={(v: any) => `₹${v?.toLocaleString('en-IN')}`}
                       contentStyle={{ background: '#0f0f1a', border: '1px solid rgba(99,102,241,0.3)', borderRadius: 8, color: '#e2e8f0' }}
                     />
                     <ReferenceLine y={10000} stroke="rgba(99,102,241,0.3)" strokeDasharray="3 3" label={{ value: 'Start', fill: '#64748b', fontSize: 10 }} />

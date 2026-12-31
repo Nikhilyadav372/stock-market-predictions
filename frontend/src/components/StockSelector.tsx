@@ -3,7 +3,7 @@ import { Search, TrendingUp, ChevronDown, ArrowRight } from 'lucide-react'
 import { stocksApi } from '../api/client'
 import { useStock } from '../context/StockContext'
 
-const QUICK_STOCKS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'NVDA', 'META', 'TATAMOTORS.NS', 'RELIANCE.NS', 'TCS.NS']
+const QUICK_STOCKS = ['RELIANCE.NS', 'TCS.NS', 'HDFCBANK.NS', 'INFY.NS', 'ICICIBANK.NS', 'SBIN.NS', 'TMPV.NS', 'ITC.NS', 'AAPL', 'NVDA', 'TSLA']
 
 export const StockSelector: React.FC = () => {
   const { selectedSymbol, setSelectedSymbol } = useStock()
@@ -92,7 +92,7 @@ export const StockSelector: React.FC = () => {
               value={query}
               onChange={(e) => handleSearch(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Type symbol (e.g. TATAMOTORS.NS, NVDA) & press Enter..."
+              placeholder="Type symbol (e.g. RELIANCE.NS, TCS.NS, AAPL) & press Enter..."
               id="stock-search-input"
               style={{
                 width: '100%',

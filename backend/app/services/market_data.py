@@ -13,6 +13,7 @@ The provider can be swapped by changing MARKET_DATA_PROVIDER in .env.
 from __future__ import annotations
 
 import logging
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
@@ -24,6 +25,88 @@ from app.logging_config import get_logger
 
 logger = get_logger(__name__)
 settings = get_settings()
+
+# Alias map for renamed/demerged Indian tickers and bare Indian stock names
+INDIAN_TICKER_ALIASES: dict[str, str] = {
+    "TATAMOTORS.NS": "TMPV.NS",
+    "TATAMOTORS.BO": "TMPV.NS",
+    "TATAMOTORS": "TMPV.NS",
+    "RELIANCE": "RELIANCE.NS",
+    "TCS": "TCS.NS",
+    "INFY": "INFY.NS",
+    "HDFCBANK": "HDFCBANK.NS",
+    "ICICIBANK": "ICICIBANK.NS",
+    "SBIN": "SBIN.NS",
+    "WIPRO": "WIPRO.NS",
+    "ITC": "ITC.NS",
+    "BHARTIARTL": "BHARTIARTL.NS",
+    "LT": "LT.NS",
+    "AXISBANK": "AXISBANK.NS",
+    "KOTAKBANK": "KOTAKBANK.NS",
+    "HINDUNILVR": "HINDUNILVR.NS",
+    "MARUTI": "MARUTI.NS",
+    "SUNPHARMA": "SUNPHARMA.NS",
+    "BAJFINANCE": "BAJFINANCE.NS",
+    "ADANIENT": "ADANIENT.NS",
+    "ZOMATO": "ETERNAL.NS",
+    "ZOMATO.NS": "ETERNAL.NS",
+}
+
+_FX_CACHE: dict[str, tuple[float, float]] = {}  # currency -> (rate_to_inr, timestamp)
+_FX_TTL_SECONDS = 3600
+_DEFAULT_FX_TO_INR: dict[str, float] = {
+    "INR": 1.0,
+    "USD": 93.85,
+    "EUR": 101.5,
+    "GBP": 119.0,
+}
+
+
+def resolve_symbol(symbol: str) -> str:
+    """Normalize symbol and resolve known Indian ticker aliases."""
+    sym = symbol.strip().upper()
+    return INDIAN_TICKER_ALIASES.get(sym, sym)
+
+
+def get_inr_exchange_rate(from_currency: str) -> float:
+    """Return live exchange rate from `from_currency` to INR, cached for 1 hour."""
+    cur = (from_currency or "USD").upper()
+    if cur == "INR":
+        return 1.0
+
+    now = time.time()
+    if cur in _FX_CACHE:
+        rate, ts = _FX_CACHE[cur]
+        if now - ts < _FX_TTL_SECONDS:
+            return rate
+
+    pair = f"{cur}INR=X"
+    try:
+        import yfinance as yf
+        hist = yf.Ticker(pair).history(period="5d")
+        if not hist.empty:
+            rate = float(hist["Close"].dropna().iloc[-1])
+            if rate > 0:
+                _FX_CACHE[cur] = (rate, now)
+                return rate
+    except Exception:
+        pass
+
+    try:
+        import requests
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{pair}?range=5d&interval=1d"
+        res = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=6)
+        meta = res.json()["chart"]["result"][0]["meta"]
+        rate = float(meta.get("regularMarketPrice") or 0)
+        if rate > 0:
+            _FX_CACHE[cur] = (rate, now)
+            return rate
+    except Exception as exc:
+        logger.warning("FX rate fetch failed, using fallback", pair=pair, error=str(exc))
+
+    fallback_rate = _DEFAULT_FX_TO_INR.get(cur, 93.85)
+    _FX_CACHE[cur] = (fallback_rate, now)
+    return fallback_rate
 
 
 def _safe_parse_date(val: Any) -> date:
@@ -421,11 +504,11 @@ class MarketDataService:
         if end is None:
             end = date.today()
 
-        symbol = symbol.upper()
+        symbol = resolve_symbol(symbol)
         logger.info("Fetching market data", symbol=symbol, start=str(start), end=str(end))
 
-        # Check for cached raw data
-        cache_path = settings.raw_data_dir / f"{symbol}.csv"
+        # Check for cached INR data
+        cache_path = settings.raw_data_dir / f"{symbol}_INR.csv"
         if cache_path.exists():
             cached_df = pd.read_csv(cache_path, index_col="Date")
             cached_df.index = _safe_to_datetime_index(cached_df.index)
@@ -437,19 +520,40 @@ class MarketDataService:
                 cached_start = cached_df.index.date.min()
                 cached_end = cached_df.index.date.max()
 
-                if cached_start <= start and cached_end >= end:
-                    logger.info("Cache hit — returning from disk", symbol=symbol)
+                if cached_start <= start and cached_end >= (end - timedelta(days=3)):
+                    logger.info("Cache hit — returning from disk (INR)", symbol=symbol)
                     mask = (cached_df.index.date >= start) & (cached_df.index.date <= end)
                     return cached_df[mask], False
 
-        # Try configured provider
+        # Try configured provider (and .NS fallback for bare Indian symbols)
         try:
-            df = self.provider.fetch_ohlcv(symbol, start, end)
-            self._validate(df, symbol)
+            active_symbol = symbol
+            try:
+                df = self.provider.fetch_ohlcv(active_symbol, start, end)
+            except Exception:
+                if "." not in active_symbol:
+                    active_symbol = f"{active_symbol}.NS"
+                    df = self.provider.fetch_ohlcv(active_symbol, start, end)
+                else:
+                    raise
+
+            self._validate(df, active_symbol)
             df = self._clean(df)
-            # Save to cache
+
+            # Convert non-INR prices to INR
+            if not (active_symbol.endswith(".NS") or active_symbol.endswith(".BO")):
+                info = self.get_stock_info(active_symbol)
+                native_cur = info.get("original_currency") or info.get("currency") or "USD"
+                if native_cur != "INR":
+                    fx = get_inr_exchange_rate(native_cur)
+                    for col in ["Open", "High", "Low", "Close", "Adj_Close"]:
+                        if col in df.columns:
+                            df[col] = df[col] * fx
+                    logger.info("Converted prices to INR", symbol=active_symbol, from_currency=native_cur, fx_rate=fx)
+
+            # Save INR data to cache
             df.to_csv(cache_path)
-            logger.info("Data fetched and cached", symbol=symbol, rows=len(df))
+            logger.info("Data fetched and cached in INR", symbol=active_symbol, rows=len(df))
             return df, False
         except Exception as exc:
             logger.error(
@@ -482,8 +586,15 @@ class MarketDataService:
         return df
 
     def get_stock_info(self, symbol: str) -> dict:
+        resolved = resolve_symbol(symbol)
         try:
-            return self.provider.fetch_info(symbol)
+            info = self.provider.fetch_info(resolved)
+            if not info and "." not in resolved:
+                info = self.provider.fetch_info(f"{resolved}.NS")
+            if info:
+                info["original_currency"] = info.get("currency", "USD")
+                info["currency"] = "INR"
+            return info
         except Exception as exc:
-            logger.warning("Failed to fetch stock info", symbol=symbol, error=str(exc))
+            logger.warning("Failed to fetch stock info", symbol=resolved, error=str(exc))
             return {}

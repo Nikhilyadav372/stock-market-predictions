@@ -55,7 +55,7 @@ export const PredictionHistory: React.FC = () => {
                     <div key={f.period} style={{ background: 'rgba(99,102,241,0.08)', borderRadius: 8, padding: '6px 12px', textAlign: 'center' }}>
                       <p style={{ fontSize: 10, color: '#64748b', marginBottom: 2 }}>Day +{f.period}</p>
                       <p style={{ fontWeight: 700, color: f.direction === 'UP' ? '#22c55e' : f.direction === 'DOWN' ? '#ef4444' : '#e2e8f0', fontSize: 13 }}>
-                        {p.task === 'regression' ? `$${f.value?.toFixed(2)}` : (f.direction || (f.value > 0.5 ? 'UP' : 'DOWN'))}
+                        {p.task === 'regression' ? `₹${f.value?.toFixed(2)}` : (f.direction || (f.value > 0.5 ? 'UP' : 'DOWN'))}
                       </p>
                     </div>
                   ))}
